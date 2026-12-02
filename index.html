@@ -102,6 +102,10 @@ const BANKS=[
 ["iM뱅크","iM","#489fdf","mbanking://open","mbanking://open","kr.co.dgb.dgbm"],
 ["산업은행","산업","#194785","smartkdb://","smartkdbnvs://","co.kr.kdb.android.smartkdb"],
 ["수협은행","수협","#2461ab","kakao4251fde6ccd98c9326127797ddd3aad0://kakaolink","suhyuppsmb://suhyuplink","com.suhyup.psmb"]];
+// 짧은 링크 등록표: 주소 끝이 ?k=1 처럼 짧아져요. 계좌를 더 쓰면 아래에 한 줄씩 추가하세요. (m: 0=전체공개 1=일부공개 2=비공개)
+const SITE="https://hye-market.github.io/hyemarket/"; // 고객이 여는 실제 사이트 주소 (QR·링크는 항상 이 주소로 만들어져요)
+const PRESETS={"1":{b:"카카오뱅크",a:"3333255210041",n:"혜마켓(마켓전용)",m:2},"2":{b:"카카오뱅크",a:"3333255210041",n:"혜마켓",m:0}};
+const presetId=(b,a,n,m)=>{const A=a.replace(/-/g,""),ks=Object.keys(PRESETS).filter(k=>PRESETS[k].a.replace(/-/g,"")===A);return ks.find(k=>PRESETS[k].b===b&&PRESETS[k].n===n&&(PRESETS[k].m||0)===m)||ks.find(k=>PRESETS[k].b===b&&(PRESETS[k].m||0)===m)||ks.find(k=>PRESETS[k].b===b)}; // 계좌가 같으면 짧은 링크 사용
 const total=a=>a.reduce((s,x)=>s+(x.q||0)*(x.p||0),0),fmt=n=>n.toLocaleString("ko-KR");
 const FEE=4000,FEE_ISLAND=7000,FREE100=100000; // 배송비 규칙 (여기서 금액 수정)
 let shipOpt="base",island=false; // paid=추가구매(이전 배송비 결제 완료) / base=기본 4천원 / free100=10만원 이상 무배
@@ -135,8 +139,9 @@ $("#q").oninput=()=>{clearTimeout(tm);tm=setTimeout(draw,80)};
 // 라우팅
 function route(){
   const p=new URLSearchParams(location.search.slice(1));
-  const b=p.get("b")||"",a=(p.get("a")||"").replace(/[^0-9-]/g,"").slice(0,30),n=(p.get("n")||"").slice(0,30);
-  const m=[1,2].includes(+p.get("m"))?+p.get("m"):0;
+  const pk=PRESETS[p.get("k")];
+  const b=pk?pk.b:(p.get("b")||""),a=pk?pk.a:(p.get("a")||"").replace(/[^0-9-]/g,"").slice(0,30),n=pk?pk.n:(p.get("n")||"").slice(0,30);
+  const m=pk?(pk.m||0):([1,2].includes(+p.get("m"))?+p.get("m"):0);
   if(b&&a){cur={b:b.slice(0,20),a,n,i:[],m};shipOpt="base";island=false;restored=loadCart();calc()}else make();
 }
 
@@ -158,12 +163,13 @@ function make(){
     if(!cur.b)return toast("은행을 선택해 주세요");
     if(cur.a.replace(/-/g,"").length<8)return toast("계좌번호를 확인해 주세요");
     if(!cur.n)return toast("예금주를 입력해 주세요");
-    const url=location.href.split("#")[0].split("?")[0]+"?"+new URLSearchParams(cur.m?{b:cur.b,a:cur.a,n:cur.n,m:cur.m}:{b:cur.b,a:cur.a,n:cur.n});
+    const pid=presetId(cur.b,cur.a,cur.n,cur.m),short=!!pid,base=SITE;
+    if(short){const x=PRESETS[pid];cur.b=x.b;cur.n=x.n;cur.m=x.m||0}const url=short?base+"?k="+pid:base+"?"+new URLSearchParams(cur.m?{b:cur.b,a:cur.a,n:cur.n,m:cur.m}:{b:cur.b,a:cur.a,n:cur.n});
     $("#out").innerHTML=`<div class="card"><div class="ch">${logo(34)}<div><b>혜마켓 송금</b><span>스마트 계좌이체</span></div></div>
       <div class="qbox"><div class="qr" id="qr"></div></div>
-      <div class="info"><b>${esc(cur.b)} · ${esc(cur.n)}</b><div class="an">${esc(cur.a)}</div><span>스캔 시 주문 금액 계산 → 은행 선택 순서로 진행돼요</span>${cur.m?`<div class="tip">고객 화면 계좌번호: ${cur.m===1?"일부만 공개":"비공개"}<br>※ 화면에서만 가려져요. QR 주소에는 계좌번호가 그대로 들어 있어요.</div>`:""}</div>
+      <div class="info"><b>${esc(cur.b)} · ${esc(cur.n)}</b><div class="an">${esc(cur.a)}</div><span>스캔 시 주문 금액 계산 → 은행 선택 순서로 진행돼요</span>${cur.m?`<div class="tip">고객 화면 계좌번호: ${cur.m===1?"일부만 공개":"비공개"}<br>※ 화면에서만 가려져요. ${short?"사이트 파일에는 계좌번호가 들어 있어요.":"QR 주소에는 계좌번호가 그대로 들어 있어요."}</div>`:""}</div>
       <div class="two"><button class="btn line" id="dl">다운로드</button><button class="btn line" id="cl">링크 복사</button></div>
-      <p class="tip" style="text-align:center">입력하신 계좌 정보는 서버에 저장되지 않습니다<br>QR이 여는 주소: ${esc(url.split("?")[0])}</p></div>`;
+      <p class="tip" style="text-align:center">입력하신 계좌 정보는 서버에 저장되지 않습니다<br>${short?"짧은 링크":"QR이 여는 주소"}: ${esc(short?url:url.split("?")[0])}</p></div>`;
     try{await loadQR();new QRCode($("#qr"),{text:url,width:220,height:220,correctLevel:QRCode.CorrectLevel.M})}catch(e){return toast("QR 도구를 불러오지 못했어요. 인터넷을 확인해 주세요")}
     $("#dl").onclick=()=>{const c=$("#qr canvas");if(!c)return toast("QR을 길게 눌러 저장해 주세요");try{const a=document.createElement("a");a.href=c.toDataURL("image/png");a.download="혜마켓-송금-QR.png";document.body.appendChild(a);a.click();a.remove()}catch(e){toast("QR을 길게 눌러 저장해 주세요")}};
     $("#cl").onclick=async()=>toast(await copy(url)?"링크를 복사했어요":"복사에 실패했어요");
